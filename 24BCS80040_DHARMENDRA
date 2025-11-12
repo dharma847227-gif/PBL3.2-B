@@ -1,0 +1,227 @@
+Step 1: Database Setup (MySQL)
+
+Create a MySQL database:
+
+CREATE DATABASE studentdb;
+USE studentdb;
+
+💻 Step 2: Create the Student Entity Class
+package com.example;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "students")
+public class Student {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+
+    @Column(name = "name", nullable = false)
+    private String name;
+
+    @Column(name = "department")
+    private String department;
+
+    @Column(name = "email", unique = true)
+    private String email;
+
+    public Student() {}
+
+    public Student(String name, String department, String email) {
+        this.name = name;
+        this.department = department;
+        this.email = email;
+    }
+
+    // Getters and Setters
+    public int getId() { return id; }
+    public void setId(int id) { this.id = id; }
+
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+
+    public String getDepartment() { return department; }
+    public void setDepartment(String department) { this.department = department; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+
+    @Override
+    public String toString() {
+        return "Student [id=" + id + ", name=" + name + ", department=" + department + ", email=" + email + "]";
+    }
+}
+
+⚙️ Step 3: Hibernate Configuration File (hibernate.cfg.xml)
+
+Place this file in the resources folder (or src/main/resources if using Maven).
+
+<?xml version='1.0' encoding='utf-8'?>
+<!DOCTYPE hibernate-configuration PUBLIC
+        "-//Hibernate/Hibernate Configuration DTD 5.3//EN"
+        "http://hibernate.org/dtd/hibernate-configuration-5.3.dtd">
+
+<hibernate-configuration>
+    <session-factory>
+
+        <!-- Database connection settings -->
+        <property name="hibernate.connection.driver_class">com.mysql.cj.jdbc.Driver</property>
+        <property name="hibernate.connection.url">jdbc:mysql://localhost:3306/studentdb</property>
+        <property name="hibernate.connection.username">root</property>
+        <property name="hibernate.connection.password">your_password</property>
+
+        <!-- JDBC connection pool -->
+        <property name="hibernate.connection.pool_size">5</property>
+
+        <!-- SQL dialect -->
+        <property name="hibernate.dialect">org.hibernate.dialect.MySQL8Dialect</property>
+
+        <!-- Show SQL in console -->
+        <property name="hibernate.show_sql">true</property>
+
+        <!-- Automatically create tables -->
+        <property name="hibernate.hbm2ddl.auto">update</property>
+
+        <!-- Mapped entity class -->
+        <mapping class="com.example.Student"/>
+
+    </session-factory>
+</hibernate-configuration>
+
+
+⚠️ Replace your_password with your MySQL root password.
+
+💻 Step 4: Hibernate Utility Class
+
+This helps create a single SessionFactory object for managing sessions.
+
+package com.example;
+
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
+
+public class HibernateUtil {
+    private static SessionFactory sessionFactory;
+
+    static {
+        try {
+            sessionFactory = new Configuration().configure("hibernate.cfg.xml")
+                                                 .addAnnotatedClass(Student.class)
+                                                 .buildSessionFactory();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    public static SessionFactory getSessionFactory() {
+        return sessionFactory;
+    }
+}
+
+💻 Step 5: CRUD Operations Class
+package com.example;
+
+import org.hibernate.Session;
+import org.hibernate.Transaction;
+import java.util.List;
+
+public class StudentCRUD {
+
+    // CREATE
+    public void addStudent(Student student) {
+        Transaction tx = null;
+        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+            tx = session.beginTransaction();
+            session.persist(student);
+            tx.commit();
+            System.out.println("Student added: " + student);
+        } catch (Exception e) {
+            if (tx != null) tx.rollback();
+            e.printStackTrace();
+        }
+    }
+
+    // READ (Single)
+    public Student getStudent(int id) {
+        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.get(Student.class, id);
+        }
+    }
+
+    // READ (All)
+    public List<Student> getAllStudents() {
+        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery("from Student", Student.class).list();
+        }
+    }
+
+    // UPDATE
+    public void updateStudent(int id, String newDept) {
+        Transaction tx = null;
+        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+            tx = session.beginTransaction();
+            Student student = session.get(Student.class, id);
+            if (student != null) {
+                student.setDepartment(newDept);
+                session.merge(student);
+                tx.commit();
+                System.out.println("Updated: " + student);
+            }
+        } catch (Exception e) {
+            if (tx != null) tx.rollback();
+            e.printStackTrace();
+        }
+    }
+
+    // DELETE
+    public void deleteStudent(int id) {
+        Transaction tx = null;
+        try (Session session = HibernateUtil.getSessionFactory().openSession()) {
+            tx = session.beginTransaction();
+            Student student = session.get(Student.class, id);
+            if (student != null) {
+                session.remove(student);
+                tx.commit();
+                System.out.println("Deleted: " + student);
+            }
+        } catch (Exception e) {
+            if (tx != null) tx.rollback();
+            e.printStackTrace();
+        }
+    }
+}
+
+💻 Step 6: Main Class to Run the Application
+package com.example;
+
+import java.util.List;
+
+public class MainApp {
+    public static void main(String[] args) {
+        StudentCRUD crud = new StudentCRUD();
+
+        // CREATE
+        Student s1 = new Student("Riya Sharma", "CSE", "riya@gmail.com");
+        crud.addStudent(s1);
+
+        // READ
+        Student student = crud.getStudent(s1.getId());
+        System.out.println("Fetched: " + student);
+
+        // READ ALL
+        List<Student> list = crud.getAllStudents();
+        System.out.println("All Students:");
+        list.forEach(System.out::println);
+
+        // UPDATE
+        crud.updateStudent(s1.getId(), "ECE");
+
+        // DELETE
+        crud.deleteStudent(s1.getId());
+
+        // Close session factory
+        HibernateUtil.getSessionFactory().close();
+    }
+}
